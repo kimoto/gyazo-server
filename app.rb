@@ -6,6 +6,7 @@ require 'digest/md5'
 require 'httparty'
 require 'uri'
 require 'data-uri'
+require 'safe_open'
 
 class GyazoServer < Sinatra::Base
   configure do
@@ -79,7 +80,12 @@ class GyazoServer < Sinatra::Base
     if url =~ /^data:/
       data = DataURI.decode(url)
     else
-      data = HTTParty.get(url).body
+      # SSRF guard: fetch external URLs via SafeOpen (deny internal/reserved IPs, redirects)
+      begin
+        data = SafeOpen.fetch(url)
+      rescue => e
+        halt 400, "invalid url"
+      end
     end
     res = save_to_filesystem data
     if res != 500
